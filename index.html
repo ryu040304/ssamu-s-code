@@ -1,0 +1,2209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>1호선 좌석 쟁탈전 3D | LINE 1: SEAT RUSH</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      color: #ffffff;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+    .hud-card {
+      background: rgba(10, 14, 24, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    }
+    .station-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #003876;
+      background: #ffd400;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      letter-spacing: -0.3px;
+    }
+    .station-name {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      color: #ffffff;
+    }
+    .crowd-info {
+      font-size: 12px;
+      color: #93c5fd;
+      margin-top: 2px;
+      font-weight: 700;
+    }
+    .timer-box {
+      text-align: right;
+      min-width: 112px;
+    }
+    .timer-label {
+      font-size: 11px;
+      color: #9ca3af;
+      font-weight: 700;
+    }
+    .timer-val {
+      font-size: 26px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffd400;
+      line-height: 1.1;
+    }
+    .timer-val.danger {
+      color: #ff3b30;
+      animation: pulseText 0.45s infinite alternate;
+    }
+    .score-val {
+      font-size: 12px;
+      color: #e5e7eb;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    @keyframes pulseText {
+      from { transform: scale(1); }
+      to { transform: scale(1.08); }
+    }
+
+    /* Alert Banner */
+    #alert-banner {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      z-index: 15;
+      background: rgba(220, 38, 38, 0.94);
+      border: 2px solid #ffd400;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 15px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      box-shadow: 0 8px 25px rgba(220, 38, 38, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      white-space: nowrap;
+      letter-spacing: -0.3px;
+    }
+    #alert-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    /* Cutscene Caption */
+    #cutscene-banner {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s;
+      width: 90%;
+      max-width: 460px;
+    }
+    #cutscene-banner.show {
+      opacity: 1;
+    }
+    .cutscene-tag {
+      display: inline-block;
+      background: #dc2626;
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 4px 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+    }
+    .cutscene-tag.win {
+      background: #16a34a;
+    }
+    .cutscene-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffd400;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.95);
+      line-height: 1.25;
+      word-break: keep-all;
+    }
+
+    /* 3D Speech Bubbles */
+    #bubbles-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .speech-bubble {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: #ffffff;
+      color: #111827;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      border: 2px solid #111827;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+      transition: opacity 0.15s;
+      z-index: 9;
+    }
+    .speech-bubble::after {
+      content: "";
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 7px 6px 0;
+      border-style: solid;
+      border-color: #111827 transparent transparent;
+    }
+    .speech-bubble.danso {
+      background: #fee2e2;
+      border-color: #dc2626;
+      color: #991b1b;
+      font-size: 14px;
+    }
+    .speech-bubble.danso::after {
+      border-top-color: #dc2626;
+    }
+    .speech-bubble.drunk {
+      background: #fef3c7;
+      border-color: #d97706;
+      color: #92400e;
+    }
+    .speech-bubble.backpack {
+      background: #e0e7ff;
+      border-color: #4338ca;
+      color: #1e1b4b;
+    }
+    .speech-bubble.crowd {
+      background: rgba(255, 255, 255, 0.94);
+      font-size: 12px;
+      padding: 4px 9px;
+    }
+
+    /* Controls: Joystick + Skills */
+    #controls-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+    }
+    #joystick-zone {
+      position: absolute;
+      left: 22px;
+      bottom: 26px;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #joystick-knob {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ffd400, #f59e0b);
+      box-shadow: 0 4px 14px rgba(255, 212, 0, 0.45);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    #skills-zone {
+      position: absolute;
+      right: 20px;
+      bottom: 28px;
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+    .skill-btn {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      border-radius: 20px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      transition: transform 0.1s, border-color 0.2s;
+    }
+    .skill-btn:active:not(.on-cooldown) {
+      transform: scale(0.92);
+    }
+    .skill-btn.ready {
+      border-color: #ffd400;
+      box-shadow: 0 0 18px rgba(255, 212, 0, 0.45);
+    }
+    .skill-btn.active-skill {
+      border-color: #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.85);
+    }
+    .skill-btn.on-cooldown {
+      opacity: 0.72;
+      border-color: rgba(255, 255, 255, 0.16);
+      cursor: not-allowed;
+    }
+    .skill-btn.just-ready {
+      animation: skillReadyFlash 0.45s ease-out;
+    }
+    @keyframes skillReadyFlash {
+      0% { transform: scale(1.16); box-shadow: 0 0 28px #ffd400; }
+      100% { transform: scale(1); }
+    }
+    .skill-cd-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: rgba(255, 212, 0, 0.24);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .skill-icon {
+      font-size: 24px;
+      z-index: 2;
+      line-height: 1;
+    }
+    .skill-name {
+      font-size: 13px;
+      font-weight: 900;
+      margin-top: 4px;
+      z-index: 2;
+    }
+    .skill-sub {
+      font-size: 10px;
+      font-weight: 800;
+      color: #ffd400;
+      margin-top: 2px;
+      z-index: 2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Overlays (Start & Game Over) */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(3, 7, 18, 0.86);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .overlay-screen.hidden {
+      display: none;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: #0f172a;
+      border: 2px solid #ffd400;
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    }
+    .line1-pill {
+      display: inline-block;
+      background: #003876;
+      color: #ffd400;
+      border: 1px solid #ffd400;
+      font-weight: 900;
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .modal-title {
+      font-size: 28px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: -0.8px;
+      margin-bottom: 8px;
+    }
+    .modal-title span {
+      color: #ffd400;
+    }
+    .modal-desc {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.55;
+      margin-bottom: 16px;
+      word-break: keep-all;
+    }
+    .villain-legend {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: left;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      margin-bottom: 18px;
+    }
+    .villain-legend b {
+      color: #ffd400;
+    }
+    .report-card {
+      background: #020617;
+      border: 1px dashed #ffd400;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+      text-align: left;
+    }
+    .rank-badge {
+      display: inline-block;
+      background: #ffd400;
+      color: #000000;
+      font-weight: 900;
+      font-size: 14px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .report-stats {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #f8fafc;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: #ffd400;
+      color: #000000;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255, 212, 0, 0.35);
+      margin-bottom: 8px;
+    }
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+    .btn-secondary {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .controls-hint {
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+  </style>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap');
+
+  .hud-card { background:#0b0b0b; border:3px solid #3a3d40; border-radius:4px; backdrop-filter:none; box-shadow:none; }
+  .station-badge { background:#0052a4; color:#fff; border-radius:2px; }
+  .station-name, .timer-val { font-family:'Do Hyeon',sans-serif; font-weight:400; color:#ffae1a; }
+  #alert-banner { background:#c8102e; border:0; border-radius:2px; box-shadow:none; }
+
+  .overlay-screen { background:rgba(0,0,0,.6); backdrop-filter:none; }
+  .modal-box { background:#f4f4f1; color:#1c1c1c; border:0; border-top:14px solid #0052a4; border-radius:4px; box-shadow:none; }
+  .modal-title, .modal-title span { font-family:'Do Hyeon',sans-serif; font-weight:400; color:#1c1c1c; }
+  .modal-desc, .villain-legend, .controls-hint, .report-stats { color:#333; }
+  .villain-legend { background:none; border-top:1px solid #bbb; border-radius:0; padding:10px 0 0; }
+  .villain-legend b { color:#0052a4; }
+  .line1-pill { display:none; }
+  .report-card { background:#fff; border:1px solid #bbb; border-radius:2px; }
+  .rank-badge { background:none; padding:0; color:#0052a4; }
+  .btn-primary { background:#0052a4; color:#fff; border-radius:4px; box-shadow:none; }
+  .btn-secondary { background:#fff; color:#1c1c1c; border:1px solid #999; border-radius:4px; }
+
+  .skill-btn, .skill-btn.ready { border-radius:50%; background:#222; border:4px solid #8b8f93; box-shadow:0 3px 0 #000; }
+  .skill-btn.ready { border-color:#ffae1a; }
+  .skill-icon { display:none; }
+  .skill-name { font-family:'Do Hyeon',sans-serif; font-size:18px; font-weight:400; }
+  .speech-bubble { box-shadow:none; border-width:1px; font-weight:700; }
+</style>
+<style>
+ .modal-box{max-width:380px;max-height:100%;overflow-y:auto;text-align:left;padding:0 22px 20px;border-top:0;border-radius:6px}
+ .modal-box,.modal-box *{touch-action:pan-y}
+ .route{margin:0 -22px 18px;padding:14px 22px 10px;background:#0052a4;color:#fff;font-size:12px}
+ .route ol{list-style:none;display:flex;justify-content:space-between;position:relative}
+ .route ol::before{content:"";position:absolute;left:12px;right:12px;top:6px;height:4px;background:#fff}
+ .route li{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px}
+ .route li::before{content:"";width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #00346b}
+ .route li.here::before{background:#ffae1a}
+ .modal-title{font-size:38px;line-height:1.15;letter-spacing:0}
+ .villain-legend div{display:grid;grid-template-columns:10px 76px 1fr;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #d6d6d0}
+ .villain-legend div::before{content:"";width:10px;height:10px;background:var(--c)}
+ .villain-legend div:nth-child(1){--c:#4f46e5}.villain-legend div:nth-child(2){--c:#92400e}
+ .villain-legend div:nth-child(3){--c:#dc2626}.villain-legend div:nth-child(4){--c:#0ea5e9}
+ .report-card{border:0;border-top:2px dashed #999;border-bottom:2px dashed #999;border-radius:0;padding:16px}
+ .rank-badge{font-family:'Do Hyeon',sans-serif;font-weight:400;font-size:20px}
+ .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+ .actions button{margin:0;padding:13px;font-size:15px}
+ button:focus-visible{outline:3px solid #ffae1a;outline-offset:2px}
+ #hud .hud-card{border-width:0 0 4px;border-color:#0052a4}
+ .cutscene-title{display:inline-block;background:#fff;color:#111;text-shadow:none;padding:10px 22px;border-bottom:8px solid #0052a4;font-family:'Do Hyeon',sans-serif;font-weight:400}
+ .cutscene-tag{border-radius:0;margin:0 0 4px}
+ #joystick-zone{background:rgba(0,0,0,.35);border-color:#8b8f93}
+ #joystick-knob{background:#d9dadb;box-shadow:0 3px 0 #55585b}
+</style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-card">
+      <div class="station-badge" id="station-badge">1역차 · 급행</div>
+      <div class="station-name" id="station-name">구로역 진입 중</div>
+      <div class="crowd-info" id="crowd-info">이 칸 빌런 6명</div>
+    </div>
+    <div class="hud-card timer-box">
+      <div class="timer-label">문 열리기 전까지</div>
+      <div class="timer-val" id="timer-val">8.0s</div>
+      <div class="score-val" id="score-val">앉은 횟수 0회</div>
+    </div>
+  </div>
+
+  <!-- Dynamic Event Banner -->
+  <div id="alert-banner">열차 급정거! 관성 주의!</div>
+
+  <!-- Cutscene Banner -->
+  <div id="cutscene-banner">
+    <div class="cutscene-tag" id="cutscene-tag">출입문 개방</div>
+    <div class="cutscene-title" id="cutscene-title">문 열렸습니다</div>
+  </div>
+
+  <!-- 3D Projected Speech Bubbles -->
+  <div id="bubbles-layer"></div>
+
+  <!-- Controls -->
+  <div id="controls-layer">
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+    <div id="skills-zone">
+      <button class="skill-btn ready" id="btn-rush" type="button">
+        <div class="skill-cd-fill" id="cd-rush"></div>
+        <span class="skill-icon"></span>
+        <span class="skill-name">러쉬</span>
+        <span class="skill-sub" id="sub-rush">준비</span>
+      </button>
+      <button class="skill-btn ready" id="btn-shield" type="button">
+        <div class="skill-cd-fill" id="cd-shield"></div>
+        <span class="skill-icon"></span>
+        <span class="skill-name">무적</span>
+        <span class="skill-sub" id="sub-shield">준비</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div class="overlay-screen" id="start-screen">
+    <div class="modal-box">
+      <div class="route"><ol><li class="here">구로</li><li>신도림</li><li>영등포</li><li>신길</li><li>대방</li></ol></div>
+      
+      <div class="line1-pill">수도권 전철 1호선 생존 시뮬레이터 3D</div>
+      <h1 class="modal-title">1호선 <span>좌석 쟁탈전</span></h1>
+      <p class="modal-desc">문이 열리면 자리는 끝. 그 전에 빈자리까지 가세요.</p>
+      <div class="villain-legend">
+        <div><b>백팩</b> 돌 때마다 가방에 치입니다</div>
+        <div><b>취객</b> 어디로 갈지 본인도 모릅니다</div>
+        <div><b>단소살인마</b> 눈 마주치지 마세요</div>
+        <div><b>폰좀비</b> 갑자기 멈춥니다</div>
+      </div>
+      <button class="btn-primary" id="start-btn" type="button">탑승</button>
+      <div class="controls-hint">이동: WASD / 방향키 / 좌측 조이스틱 · 러쉬: Space · 무적: E</div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div class="overlay-screen hidden" id="gameover-screen">
+    <div class="modal-box">
+      <div class="route"><ol><li class="here">구로</li><li>신도림</li><li>영등포</li><li>신길</li><li>대방</li></ol></div>
+      
+      <div class="line1-pill">출입문 개방 · 빈자리 마감</div>
+      <h2 class="modal-title">입석 <span>확정!</span></h2>
+      <div class="report-card">
+        <div class="rank-badge" id="final-rank">등급: 1호선 입석 노예</div>
+        <div class="report-stats" id="report-stats">
+          도달 역: 구로역<br />
+          앉은 횟수 0회<br />
+          돌파한 혼잡도: 6명
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn-primary" id="share-btn" type="button">공유하기</button>
+        <button class="btn-secondary" id="copy-btn" type="button">기록 복사</button>
+      </div>
+      <button class="btn-secondary" id="restart-btn" type="button">다음 열차 타기</button>
+    </div>
+  </div>
+
+  <script>
+    // Three.js Loader with CDN Fallbacks
+    (function loadThreeWithFallback() {
+      const cdns = [
+        "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+        "https://unpkg.com/three@0.128.0/build/three.min.js",
+        "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"
+      ];
+      let idx = 0;
+      function tryLoad() {
+        if (window.THREE) {
+          initGame();
+          return;
+        }
+        if (idx >= cdns.length) {
+          alert("3D 엔진을 불러오지 못했습니다. 네트워크 연결을 확인해주세요.");
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = cdns[idx++];
+        script.onload = () => initGame();
+        script.onerror = () => tryLoad();
+        document.head.appendChild(script);
+      }
+      tryLoad();
+    })();
+
+    function initGame() {
+      const STATIONS = [
+        "구로역", "신도림역", "영등포역", "신길역", "대방역",
+        "노량진역", "용산역", "남영역", "서울역", "시청역",
+        "종각역", "종로3가역", "동대문역", "청량리역", "회기역"
+      ];
+
+      const LINES = {
+        danso: ["팍쒸!", "죽고 싶어?", "안때려!", "후 아 유?"],
+        drunk: ["여기 인천이야...?", "아 좀 지나갑시다~", "한 잔만 더... 어지럽네...", "내가 말이야, 왕년에..."],
+        backpack: ["어? 뭐 닿았어요?", "가방 좀 조심해요~", "등산 갔다 오는 길이라...", "정상에서 먹는 김밥이 최고지"],
+        phone: ["ㅋㅋㅋㅋㅋ", "잠깐만요 톡 답장 좀...", "아 앞을 안 봤네요", "아 배터리..."],
+        boarding: [
+          "내리실 분 먼저 내리세요!",
+          "안에 좀 들어갑시다",
+          "아 밀지 마요",
+          "여기 빈자리 없나요?",
+          "문 닫힙니다!",
+          "가방 앞으로 멜게요~"
+        ]
+      };
+
+      const AudioFX = (() => {
+        let ctx = null;
+        function ensure() {
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) ctx = new AC();
+          }
+          if (ctx && ctx.state === "suspended") ctx.resume();
+          return ctx;
+        }
+        function tone(freq, type, dur, vol = 0.14, delay = 0) {
+          const c = ensure();
+          if (!c) return;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, c.currentTime + delay);
+          gain.gain.setValueAtTime(vol, c.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + delay + dur);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(c.currentTime + delay);
+          osc.stop(c.currentTime + delay + dur);
+        }
+        return {
+          unlock: ensure,
+          chimeWin() {
+            tone(523.25, "triangle", 0.28, 0.16, 0.0);
+            tone(659.25, "triangle", 0.28, 0.16, 0.16);
+            tone(783.99, "triangle", 0.34, 0.16, 0.32);
+            tone(1046.5, "sine", 0.55, 0.18, 0.48);
+          },
+          rush() {
+            tone(240, "sawtooth", 0.18, 0.12, 0);
+            tone(480, "sawtooth", 0.24, 0.12, 0.06);
+          },
+          shield() {
+            tone(440, "sine", 0.2, 0.15, 0);
+            tone(660, "sine", 0.25, 0.15, 0.08);
+            tone(880, "sine", 0.35, 0.15, 0.16);
+          },
+          ready() {
+            tone(880, "sine", 0.12, 0.08, 0);
+            tone(1174.66, "sine", 0.18, 0.09, 0.08);
+          },
+          bump() {
+            tone(130, "square", 0.16, 0.15, 0);
+            tone(85, "sawtooth", 0.2, 0.14, 0.05);
+          },
+          dansoWhack() {
+            tone(1850, "sine", 0.14, 0.15, 0);
+            tone(2350, "triangle", 0.18, 0.13, 0.05);
+            tone(110, "square", 0.16, 0.16, 0.02);
+          },
+          brakeAlert() {
+            tone(740, "sawtooth", 0.16, 0.12, 0);
+            tone(587, "sawtooth", 0.22, 0.12, 0.18);
+            for (let i = 0; i < 12; i++) tone(1500 - i * 80, "sawtooth", 0.14, 0.035, i * 0.1); // 끼이익
+          },
+          doorOpen() {
+            tone(392, "sine", 0.25, 0.14, 0);
+            tone(329.63, "sine", 0.35, 0.14, 0.2);
+          }
+        };
+      })();
+
+      const canvas = document.getElementById("game-canvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060913);
+      scene.fog = new THREE.FogExp2(0x060913, 0.024);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 80);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+      scene.add(ambientLight);
+
+      const ceilingLight1 = new THREE.PointLight(0xf8fafc, 0.5, 26);
+      ceilingLight1.position.set(0, 3.6, -5);
+      scene.add(ceilingLight1);
+
+      const ceilingLight2 = new THREE.PointLight(0xf8fafc, 0.5, 26);
+      ceilingLight2.position.set(0, 3.6, 5);
+      scene.add(ceilingLight2);
+
+      const platformLight = new THREE.PointLight(0xfffbeb, 0, 24);
+      platformLight.position.set(5.2, 3.4, 0);
+      scene.add(platformLight);
+
+      const CAR_HALF_W = 2.65;
+      const CAR_HALF_L = 13.5;
+
+      const floorGeo = new THREE.PlaneGeometry(CAR_HALF_W * 2, CAR_HALF_L * 2);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x8d8a82, roughness: 0.65, metalness: 0.15 });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+
+      const stripGeo = new THREE.PlaneGeometry(0.45, CAR_HALF_L * 2);
+      const stripMat = new THREE.MeshStandardMaterial({ color: 0x75726a, roughness: 0.8 });
+      const stripMesh = new THREE.Mesh(stripGeo, stripMat);
+      stripMesh.rotation.x = -Math.PI / 2;
+      stripMesh.position.y = 0.005;
+      scene.add(stripMesh);
+
+      const ceilGeo = new THREE.PlaneGeometry(CAR_HALF_W * 2, CAR_HALF_L * 2);
+      const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.8 });
+      const ceilMesh = new THREE.Mesh(ceilGeo, ceilMat);
+      ceilMesh.rotation.x = Math.PI / 2;
+      ceilMesh.position.y = 3.9;
+      scene.add(ceilMesh);
+
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+      [-1.0, 1.0].forEach(lx => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, CAR_HALF_L * 1.85), ledMat);
+        bar.position.set(lx, 3.86, 0);
+        scene.add(bar);
+      });
+
+      const endWallMat = new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.7 });
+      [-CAR_HALF_L, CAR_HALF_L].forEach(ez => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(CAR_HALF_W * 2, 3.9, 0.25), endWallMat);
+        wall.position.set(0, 1.95, ez);
+        scene.add(wall);
+
+        const gangway = new THREE.Mesh(
+          new THREE.BoxGeometry(1.3, 2.5, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a })
+        );
+        gangway.position.set(0, 1.25, ez);
+        scene.add(gangway);
+      });
+
+      const sideWallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3c9, roughness: 0.65 });
+      const doorPanels = [];
+
+      function buildSideWall(sideSign) {
+        const wx = sideSign * (CAR_HALF_W + 0.08);
+        const segments = [
+          { z1: -13.5, z2: -4.9 },
+          { z1: -2.7, z2: 2.7 },
+          { z1: 4.9, z2: 13.5 }
+        ];
+        segments.forEach(seg => {
+          const len = seg.z2 - seg.z1;
+          const midZ = (seg.z1 + seg.z2) / 2;
+          const lower = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.3, len), sideWallMat);
+          lower.position.set(wx, 0.65, midZ);
+          scene.add(lower);
+          const upper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, len), sideWallMat);
+          upper.position.set(wx, 3.35, midZ);
+          scene.add(upper);
+          const win = new THREE.Mesh(
+            new THREE.BoxGeometry(0.05, 1.5, len - 0.35),
+            new THREE.MeshBasicMaterial({ color: 0x091326, transparent: true, opacity: 0.75 })
+          );
+          win.position.set(wx, 2.05, midZ);
+          scene.add(win);
+        });
+
+        [-3.8, 3.8].forEach(dz => {
+          const header = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.25, 2.2), sideWallMat);
+          header.position.set(wx, 3.275, dz);
+          scene.add(header);
+
+          [-0.55, 0.55].forEach(leafOffset => {
+            const leaf = new THREE.Mesh(
+              new THREE.BoxGeometry(0.1, 2.65, 1.08),
+              new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.45, roughness: 0.35 })
+            );
+            const windowPane = new THREE.Mesh(
+              new THREE.BoxGeometry(0.12, 1.15, 0.65),
+              new THREE.MeshBasicMaterial({ color: 0x0f172a })
+            );
+            windowPane.position.y = 0.45;
+            leaf.add(windowPane);
+
+            const closedZ = dz + leafOffset;
+            const openZ = dz + leafOffset + Math.sign(leafOffset) * 1.05;
+            leaf.position.set(wx, 1.325, closedZ);
+            scene.add(leaf);
+            doorPanels.push({ mesh: leaf, closedZ, openZ });
+          });
+        });
+      }
+      buildSideWall(-1);
+      buildSideWall(1);
+
+      const platformGroup = new THREE.Group();
+      const platFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(6.5, 0.2, CAR_HALF_L * 2),
+        new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.8 })
+      );
+      platFloor.position.set(CAR_HALF_W + 3.3, -0.08, 0);
+      platformGroup.add(platFloor);
+
+      const yellowLine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.21, CAR_HALF_L * 2),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      yellowLine.position.set(CAR_HALF_W + 0.55, -0.07, 0);
+      platformGroup.add(yellowLine);
+
+      const platWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 4.2, CAR_HALF_L * 2),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+      );
+      platWall.position.set(CAR_HALF_W + 6.4, 2.0, 0);
+      platformGroup.add(platWall);
+
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.75, 4.2),
+        new THREE.MeshBasicMaterial({ color: 0x003876 })
+      );
+      signBoard.position.set(CAR_HALF_W + 6.2, 2.5, 0);
+      platformGroup.add(signBoard);
+      scene.add(platformGroup);
+
+      const tunnelStreaks = [];
+      const streakGeo = new THREE.BoxGeometry(0.08, 0.08, 2.2);
+      const streakMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+      for (let i = 0; i < 24; i++) {
+        const s = new THREE.Mesh(streakGeo, streakMat);
+        const side = i % 2 === 0 ? -1 : 1;
+        s.position.set(side * (CAR_HALF_W + 0.55), 1.5 + (i % 3) * 0.45, (Math.random() - 0.5) * 28);
+        scene.add(s);
+        tunnelStreaks.push(s);
+      }
+
+      const polePositions = [-8.5, -3.8, 0, 3.8, 8.5];
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+      polePositions.forEach(pz => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.9, 14), poleMat);
+        pole.position.set(0, 1.95, pz);
+        scene.add(pole);
+      });
+
+      const straps = [];
+      [-1.15, 1.15].forEach(sx => {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, CAR_HALF_L * 1.8, 8), poleMat);
+        rail.rotation.x = Math.PI / 2;
+        rail.position.set(sx, 3.15, 0);
+        scene.add(rail);
+
+        for (let sz = -10.5; sz <= 10.5; sz += 1.75) {
+          const strapGroup = new THREE.Group();
+          strapGroup.position.set(sx, 3.15, sz);
+          const band = new THREE.Mesh(
+            new THREE.BoxGeometry(0.03, 0.34, 0.05),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+          );
+          band.position.y = -0.17;
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.09, 0.022, 8, 16),
+            new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+          );
+          ring.position.y = -0.4;
+          strapGroup.add(band, ring);
+          scene.add(strapGroup);
+          straps.push({ group: strapGroup, phase: sz * 0.6 + sx });
+        }
+      });
+
+      const benchSections = [
+        { z1: -12.6, z2: -5.2 },
+        { z1: -2.4, z2: 2.4 },
+        { z1: 5.2, z2: 12.6 }
+      ];
+      const benchFrameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.35 });
+      const cushionMat = new THREE.MeshStandardMaterial({ color: 0x8e3b46, roughness: 0.9 });
+
+      benchSections.forEach(sec => {
+        const len = sec.z2 - sec.z1;
+        const midZ = (sec.z1 + sec.z2) / 2;
+        [-1, 1].forEach(side => {
+          const bx = side * (CAR_HALF_W - 0.42);
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, len), benchFrameMat);
+          base.position.set(bx, 0.22, midZ);
+          scene.add(base);
+
+          const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, len - 0.08), cushionMat);
+          cushion.position.set(bx, 0.47, midZ);
+          scene.add(cushion);
+
+          const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, len - 0.08), cushionMat);
+          backrest.position.set(side * (CAR_HALF_W - 0.12), 0.84, midZ);
+          scene.add(backrest);
+        });
+      });
+
+      function createCharacterMesh(opts) {
+        const {
+          shirtColor = 0x2563eb,
+          pantsColor = 0x1e293b,
+          skinColor = 0xf1c27d,
+          hairColor = 0x111827,
+          scale = 1.0,
+          type = "normal"
+        } = opts;
+
+        const root = new THREE.Group();
+        root.scale.setScalar(scale);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.65 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.75 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.8 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+
+        const hip = new THREE.Group();
+        hip.position.y = 0.86;
+        root.add(hip);
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.26), shirtMat);
+        torso.position.y = 0.28;
+        torso.castShadow = true;
+        hip.add(torso);
+
+        if (type === "player") {
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(0.48, 0.1, 0.28),
+            new THREE.MeshBasicMaterial({ color: 0xffd400 })
+          );
+          stripe.position.y = 0.34;
+          hip.add(stripe);
+        }
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 0.68;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), skinMat);
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.34), hairMat);
+        hair.position.y = 0.14;
+        headGroup.add(head, hair);
+        hip.add(headGroup);
+
+        function makeLimb(w, h, d, mat, footMat) {
+          const pivot = new THREE.Group();
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          mesh.position.y = -h / 2;
+          mesh.castShadow = true;
+          pivot.add(mesh);
+          if (footMat) {
+            const shoe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.1, d + 0.1), footMat);
+            shoe.position.set(0, -h + 0.02, 0.04);
+            pivot.add(shoe);
+          }
+          return pivot;
+        }
+
+        const leftArm = makeLimb(0.14, 0.48, 0.14, shirtMat, null);
+        leftArm.position.set(-0.31, 0.52, 0);
+        hip.add(leftArm);
+
+        const rightArm = makeLimb(0.14, 0.48, 0.14, shirtMat, null);
+        rightArm.position.set(0.31, 0.52, 0);
+        hip.add(rightArm);
+
+        const leftLeg = makeLimb(0.17, 0.78, 0.18, pantsMat, shoeMat);
+        leftLeg.position.set(-0.13, 0.02, 0);
+        hip.add(leftLeg);
+
+        const rightLeg = makeLimb(0.17, 0.78, 0.18, pantsMat, shoeMat);
+        rightLeg.position.set(0.13, 0.02, 0);
+        hip.add(rightLeg);
+
+        let extra = {};
+        if (type === "backpack") {
+          const bag = new THREE.Mesh(
+            new THREE.BoxGeometry(0.62, 0.76, 0.56),
+            new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.5 })
+          );
+          bag.position.set(0, 0.34, -0.38);
+          const bagTop = new THREE.Mesh(
+            new THREE.BoxGeometry(0.56, 0.18, 0.5),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+          );
+          bagTop.position.set(0, 0.76, -0.38);
+          hip.add(bag, bagTop);
+
+          const warnRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.75, 0.85, 24),
+            new THREE.MeshBasicMaterial({ color: 0x818cf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+          );
+          warnRing.rotation.x = -Math.PI / 2;
+          warnRing.position.y = 0.02;
+          root.add(warnRing);
+        } else if (type === "drunk") {
+          const blush = new THREE.Mesh(
+            new THREE.BoxGeometry(0.34, 0.08, 0.34),
+            new THREE.MeshBasicMaterial({ color: 0xf87171 })
+          );
+          blush.position.y = -0.02;
+          headGroup.add(blush);
+
+          const bottle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.045, 0.05, 0.28, 10),
+            new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x14532d })
+          );
+          bottle.position.set(0, -0.48, 0.12);
+          bottle.rotation.x = Math.PI / 3;
+          rightArm.add(bottle);
+          rightArm.rotation.x = -0.8;
+
+          const dizzyRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.24, 0.025, 8, 20),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          );
+          dizzyRing.rotation.x = Math.PI / 2;
+          dizzyRing.position.y = 0.28;
+          headGroup.add(dizzyRing);
+          extra.dizzyRing = dizzyRing;
+        } else if (type === "danso") {
+          const danso = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.024, 0.024, 0.68, 10),
+            new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 })
+          );
+          danso.position.set(0, -0.45, 0.26);
+          danso.rotation.x = Math.PI / 2.2;
+          rightArm.add(danso);
+          rightArm.rotation.x = -1.1;
+
+          const dangerRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.68, 0.8, 24),
+            new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+          );
+          dangerRing.rotation.x = -Math.PI / 2;
+          dangerRing.position.y = 0.02;
+          root.add(dangerRing);
+        } else if (type === "phone") {
+          const phone = new THREE.Mesh(
+            new THREE.BoxGeometry(0.12, 0.02, 0.22),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+          );
+          phone.position.set(0, -0.45, 0.18);
+          rightArm.add(phone);
+          rightArm.rotation.x = -0.95;
+          leftArm.rotation.x = -0.75;
+        }
+
+        return {
+          root,
+          hip,
+          headGroup,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+          extra
+        };
+      }
+
+      const seatedGroup = new THREE.Group();
+      scene.add(seatedGroup);
+
+      const targetSeatGroup = new THREE.Group();
+      const seatGlowPad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.14, 0.85),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 })
+      );
+      seatGlowPad.position.y = 0.49;
+
+      const seatBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.45, 2.2, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+      );
+      seatBeacon.position.y = 1.6;
+
+      const seatRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.65, 24),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      seatRing.rotation.x = -Math.PI / 2;
+      seatRing.position.set(0, 0.03, 0);
+
+      targetSeatGroup.add(seatGlowPad, seatBeacon, seatRing);
+      scene.add(targetSeatGroup);
+
+      const playerRig = createCharacterMesh({
+        shirtColor: 0x1d4ed8,
+        pantsColor: 0x0f172a,
+        type: "player"
+      });
+      scene.add(playerRig.root);
+
+      const shieldSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18 })
+      );
+      shieldSphere.position.y = 0.95;
+      shieldSphere.visible = false;
+      playerRig.root.add(shieldSphere);
+
+      let villains = [];
+      let powerups = [];
+      let boardingCrowd = [];
+      let speechBubbles = [];
+
+      const bubblesLayer = document.getElementById("bubbles-layer");
+
+      function spawnSpeechBubble(worldPos, text, variant = "") {
+        if (speechBubbles.length > 14) {
+          const old = speechBubbles.shift();
+          if (old && old.el.parentNode) old.el.parentNode.removeChild(old.el);
+        }
+        const el = document.createElement("div");
+        el.className = "speech-bubble" + (variant ? " " + variant : "");
+        el.textContent = text;
+        bubblesLayer.appendChild(el);
+        speechBubbles.push({
+          el,
+          pos: worldPos.clone(),
+          life: 1.65
+        });
+      }
+
+      function clearBubbles() {
+        speechBubbles.forEach(b => {
+          if (b.el.parentNode) b.el.parentNode.removeChild(b.el);
+        });
+        speechBubbles = [];
+      }
+
+      const state = {
+        mode: "start",
+        stationIndex: 0,
+        seatedCount: 0,
+        timeLeft: 8.0,
+        cutsceneTimer: 0,
+        player: {
+          x: 0,
+          z: 10.5,
+          vx: 0,
+          vz: 0,
+          rotY: Math.PI,
+          walkPhase: 0,
+          knockbackTimer: 0
+        },
+        targetSeat: {
+          side: 1,
+          x: CAR_HALF_W - 0.42,
+          z: -9.5,
+          approachX: CAR_HALF_W - 1.15
+        },
+        skills: {
+          rushActive: 0,
+          rushCooldown: 0,
+          rushMaxCd: 5.0,
+          rushDur: 1.3,
+          shieldActive: 0,
+          shieldCooldown: 0,
+          shieldMaxCd: 9.0,
+          shieldDur: 3.0
+        },
+        brakeEvent: {
+          active: false,
+          timer: 0,
+          triggeredThisRound: false
+        }
+      };
+
+      const keys = {};
+      const joy = { active: false, dx: 0, dy: 0 };
+
+      window.addEventListener("keydown", e => {
+        keys[e.code] = true;
+        if (e.code === "Space") {
+          e.preventDefault();
+          triggerRush();
+        } else if (e.code === "KeyE" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+          triggerShield();
+        }
+      });
+      window.addEventListener("keyup", e => {
+        keys[e.code] = false;
+      });
+
+      const joyZone = document.getElementById("joystick-zone");
+      const joyKnob = document.getElementById("joystick-knob");
+      const maxJoyR = 40;
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxJoyR) {
+          dx = (dx / dist) * maxJoyR;
+          dy = (dy / dist) * maxJoyR;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joy.dx = dx / maxJoyR;
+        joy.dy = dy / maxJoyR;
+      }
+
+      joyZone.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        AudioFX.unlock();
+        joy.active = true;
+        joyZone.setPointerCapture(e.pointerId);
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener("pointermove", e => {
+        if (!joy.active) return;
+        updateJoystick(e.clientX, e.clientY);
+      });
+      function resetJoystick() {
+        joy.active = false;
+        joy.dx = 0;
+        joy.dy = 0;
+        joyKnob.style.transform = "translate(0px, 0px)";
+      }
+      joyZone.addEventListener("pointerup", resetJoystick);
+      joyZone.addEventListener("pointercancel", resetJoystick);
+
+      const btnRush = document.getElementById("btn-rush");
+      const btnShield = document.getElementById("btn-shield");
+      const cdRushEl = document.getElementById("cd-rush");
+      const cdShieldEl = document.getElementById("cd-shield");
+      const subRushEl = document.getElementById("sub-rush");
+      const subShieldEl = document.getElementById("sub-shield");
+
+      function triggerRush() {
+        if (state.mode !== "playing") return;
+        AudioFX.unlock();
+        const s = state.skills;
+        if (s.rushActive > 0 || s.rushCooldown > 0) return;
+        s.rushActive = s.rushDur;
+        s.rushCooldown = s.rushMaxCd;
+        AudioFX.rush();
+      }
+
+      function triggerShield() {
+        if (state.mode !== "playing") return;
+        AudioFX.unlock();
+        const s = state.skills;
+        if (s.shieldActive > 0 || s.shieldCooldown > 0) return;
+        s.shieldActive = s.shieldDur;
+        s.shieldCooldown = s.shieldMaxCd;
+        shieldSphere.visible = true;
+        AudioFX.shield();
+      }
+
+      btnRush.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        triggerRush();
+      });
+      btnShield.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        triggerShield();
+      });
+
+      function showBanner(text, duration = 1800) {
+        const banner = document.getElementById("alert-banner");
+        banner.textContent = text;
+        banner.classList.add("show");
+        clearTimeout(banner._t);
+        banner._t = setTimeout(() => banner.classList.remove("show"), duration);
+      }
+
+      function setupSeatsForStage() {
+        while (seatedGroup.children.length > 0) {
+          seatedGroup.remove(seatedGroup.children[0]);
+        }
+
+        const seatSlots = [];
+        benchSections.forEach(sec => {
+          for (let z = sec.z1 + 0.55; z <= sec.z2 - 0.55; z += 0.95) {
+            [-1, 1].forEach(side => {
+              seatSlots.push({ side, z });
+            });
+          }
+        });
+
+        const frontCandidates = seatSlots.filter(s => s.z < -2.0);
+        const chosen = frontCandidates[Math.floor(Math.random() * frontCandidates.length)];
+
+        state.targetSeat = {
+          side: chosen.side,
+          x: chosen.side * (CAR_HALF_W - 0.42),
+          z: chosen.z,
+          approachX: chosen.side * (CAR_HALF_W - 1.15)
+        };
+
+        targetSeatGroup.position.set(state.targetSeat.x, 0, state.targetSeat.z);
+        seatRing.position.set(-chosen.side * 0.72, 0.03, 0);
+
+        const shirtPalette = [0x475569, 0x334155, 0x64748b, 0x3b82f6, 0x0f766e, 0x7c3aed, 0xbe123c];
+        seatSlots.forEach(slot => {
+          if (slot.side === chosen.side && Math.abs(slot.z - chosen.z) < 0.1) return;
+          const npc = createCharacterMesh({
+            shirtColor: shirtPalette[Math.floor(Math.random() * shirtPalette.length)],
+            pantsColor: 0x1e293b
+          });
+          npc.hip.position.y = 0.52;
+          npc.leftLeg.rotation.x = -Math.PI / 2;
+          npc.rightLeg.rotation.x = -Math.PI / 2;
+          npc.leftArm.rotation.x = -0.35;
+          npc.rightArm.rotation.x = -0.35;
+
+          npc.root.position.set(slot.side * (CAR_HALF_W - 0.42), 0, slot.z);
+          npc.root.rotation.y = slot.side === 1 ? -Math.PI / 2 : Math.PI / 2;
+          seatedGroup.add(npc.root);
+        });
+      }
+
+      function setupEntitiesForStage() {
+        villains.forEach(v => scene.remove(v.rig.root));
+        villains = [];
+        powerups.forEach(p => scene.remove(p.mesh));
+        powerups = [];
+        boardingCrowd.forEach(b => scene.remove(b.rig.root));
+        boardingCrowd = [];
+
+        doorPanels.forEach(d => {
+          d.mesh.position.z = d.closedZ;
+        });
+        platformLight.intensity = 0;
+
+        const totalVillains = Math.min(6 + state.stationIndex * 2, 24);
+        const types = ["backpack", "drunk", "danso", "phone"];
+
+        for (let i = 0; i < totalVillains; i++) {
+          let vType;
+          if (i === 0) vType = "danso";
+          else if (i === 1) vType = "drunk";
+          else if (i === 2) vType = "backpack";
+          else vType = types[i % types.length];
+
+          const colorMap = {
+            backpack: 0x4338ca,
+            drunk: 0x78350f,
+            danso: 0x18181b,
+            phone: 0x0369a1
+          };
+
+          const rig = createCharacterMesh({
+            shirtColor: colorMap[vType],
+            pantsColor: 0x0f172a,
+            type: vType
+          });
+
+          const vz = -10.5 + (i / totalVillains) * 18.0 + (Math.random() - 0.5) * 1.1;
+          const vx = (Math.random() - 0.5) * 2.8;
+          rig.root.position.set(vx, 0, vz);
+          scene.add(rig.root);
+
+          villains.push({
+            type: vType,
+            rig,
+            x: vx,
+            z: vz,
+            vx: 0,
+            vz: 0,
+            rotY: Math.random() * Math.PI * 2,
+            targetRotY: Math.random() * Math.PI * 2,
+            aiTimer: Math.random() * 1.5,
+            walkPhase: Math.random() * 6.28,
+            launchedTimer: 0,
+            launchVy: 0,
+            speakCooldown: 0
+          });
+        }
+
+        const pTypes = ["rush", "shield"];
+        pTypes.forEach((pt, idx) => {
+          const geo = new THREE.OctahedronGeometry(0.32, 0);
+          const mat = new THREE.MeshBasicMaterial({
+            color: pt === "rush" ? 0xfacc15 : 0x38bdf8,
+            wireframe: false
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(
+            (idx === 0 ? -0.85 : 0.85),
+            0.95,
+            idx === 0 ? 3.2 : -3.4
+          );
+          scene.add(mesh);
+          powerups.push({ type: pt, mesh, collected: false, phase: idx * 2 });
+        });
+
+        document.getElementById("crowd-info").textContent = `이 칸 빌런 ${totalVillains}명`;
+      }
+
+      function startStage(resetAll = false) {
+        if (resetAll) {
+          state.stationIndex = 0;
+          state.seatedCount = 0;
+          state.skills.rushActive = 0;
+          state.skills.rushCooldown = 0;
+          state.skills.shieldActive = 0;
+          state.skills.shieldCooldown = 0;
+          shieldSphere.visible = false;
+        }
+
+        clearBubbles();
+        document.getElementById("cutscene-banner").classList.remove("show");
+
+        const stName = STATIONS[state.stationIndex % STATIONS.length];
+        document.getElementById("station-badge").textContent = `${state.stationIndex + 1}역차 · 급행`;
+        document.getElementById("station-name").textContent = `${stName} 진입 중`;
+        document.getElementById("score-val").textContent = `앉은 횟수 ${state.seatedCount}회`;
+
+        state.timeLeft = Math.max(6.0, 8.5 - state.stationIndex * 0.22);
+        state.mode = "playing";
+
+        state.player.x = 0;
+        state.player.z = 11.2;
+        state.player.vx = 0;
+        state.player.vz = 0;
+        state.player.rotY = Math.PI;
+        state.player.knockbackTimer = 0;
+
+        playerRig.hip.position.y = 0.86;
+        playerRig.leftLeg.rotation.x = 0;
+        playerRig.rightLeg.rotation.x = 0;
+        playerRig.leftArm.rotation.x = 0;
+        playerRig.rightArm.rotation.x = 0;
+        playerRig.root.position.set(0, 0, 11.2);
+        playerRig.root.rotation.set(0, Math.PI, 0);
+
+        state.brakeEvent.active = false;
+        state.brakeEvent.timer = 0;
+        state.brakeEvent.triggeredThisRound = false;
+
+        setupSeatsForStage();
+        setupEntitiesForStage();
+      }
+
+      function triggerBoardingGameOver() {
+        state.mode = "boarding_gameover";
+        state.cutsceneTimer = 0;
+        shieldSphere.visible = false;
+        AudioFX.doorOpen();
+
+        const banner = document.getElementById("cutscene-banner");
+        const tag = document.getElementById("cutscene-tag");
+        const title = document.getElementById("cutscene-title");
+        tag.textContent = "출입문 개방";
+        tag.className = "cutscene-tag";
+        title.textContent = "문 열렸습니다";
+        banner.classList.add("show");
+
+        platformLight.intensity = 2.6;
+
+        const coatColors = [0x1e293b, 0x334155, 0x475569, 0x1d4ed8, 0x7c2d12, 0x3f6212, 0x581c87];
+        for (let i = 0; i < 40; i++) {
+          const rig = createCharacterMesh({
+            shirtColor: coatColors[i % coatColors.length],
+            pantsColor: 0x0f172a
+          });
+          const doorZ = i % 2 === 0 ? -3.8 : 3.8;
+          const startX = CAR_HALF_W + 0.9 + Math.floor(i / 2) * 0.34;
+          const startZ = doorZ + (Math.random() - 0.5) * 1.4;
+          rig.root.position.set(startX, 0, startZ);
+          rig.root.rotation.y = -Math.PI / 2;
+          scene.add(rig.root);
+
+          const targetX = (Math.random() - 0.5) * 3.1;
+          const targetZ = state.player.z + (Math.random() - 0.5) * 9.5;
+          const clampedZ = Math.max(-11.5, Math.min(11.5, targetZ));
+
+          boardingCrowd.push({
+            rig,
+            x: startX,
+            z: startZ,
+            doorZ,
+            targetX,
+            targetZ: clampedZ,
+            phase: i * 0.4,
+            spoke: false
+          });
+        }
+      }
+
+      function showFinalGameOverModal() {
+        state.mode = "gameover";
+        document.getElementById("cutscene-banner").classList.remove("show");
+
+        const stName = STATIONS[state.stationIndex % STATIONS.length];
+        const crowdCount = Math.min(6 + state.stationIndex * 2, 24);
+        let rank = "1호선 입석 확정자";
+        if (state.seatedCount >= 8) rank = "신도림 환승 마스터";
+        else if (state.seatedCount >= 4) rank = "프로 통근러";
+        else if (state.seatedCount >= 1) rank = "눈치 좀 있는 사람";
+
+        document.getElementById("final-rank").textContent = `등급: ${rank}`;
+        document.getElementById("report-stats").innerHTML =
+          `도달 역: <b>${stName} (${state.stationIndex + 1}역차)</b><br>` +
+          `앉은 횟수 <b>${state.seatedCount}회</b><br>` +
+          `돌파한 이 칸 빌런 <b>${crowdCount}명</b>`;
+
+        document.getElementById("gameover-screen").classList.remove("hidden");
+      }
+
+      document.getElementById("start-btn").addEventListener("click", () => {
+        AudioFX.unlock();
+        document.getElementById("start-screen").classList.add("hidden");
+        startStage(true);
+      });
+
+      document.getElementById("restart-btn").addEventListener("click", () => {
+        AudioFX.unlock();
+        document.getElementById("gameover-screen").classList.add("hidden");
+        startStage(true);
+      });
+
+      document.getElementById("copy-btn").addEventListener("click", () => {
+        const stName = STATIONS[state.stationIndex % STATIONS.length];
+        const crowdCount = Math.min(6 + state.stationIndex * 2, 24);
+        const rankText = document.getElementById("final-rank").textContent;
+        const shareText =
+          `[1호선 좌석 쟁탈전 기록]
+` +
+          `${rankText}
+` +
+          `도달 역: ${stName} (${state.stationIndex + 1}역차)
+` +
+          `앉은 횟수 ${state.seatedCount}회 (혼잡도 ${crowdCount}명 돌파)`;
+
+        const full = location.protocol.startsWith("http") ? shareText + "\n" + location.href : shareText;
+        const btn = document.getElementById("copy-btn");
+        const done = () => {
+          btn.textContent = "복사했어요";
+          setTimeout(() => btn.textContent = "기록 복사", 2200);
+        };
+        const manual = () => window.prompt("아래 내용을 길게 눌러 복사하세요", full);
+
+        // 예전 방식 먼저 시도 (파일로 열었거나 앱 안 브라우저에서도 동작하는 경우가 많음)
+        const t = document.createElement("textarea");
+        t.value = full;
+        t.style.cssText = "position:fixed;left:0;top:0;opacity:0;user-select:text;-webkit-user-select:text";
+        document.body.appendChild(t);
+        t.focus();
+        t.select();
+        t.setSelectionRange(0, full.length);
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) {}
+        t.remove();
+
+        if (ok) done();
+        else if (navigator.clipboard) navigator.clipboard.writeText(full).then(done, manual);
+        else manual();
+      });
+
+      function updateSkillsUI(dt) {
+        const s = state.skills;
+        const prevRushCd = s.rushCooldown;
+        const prevShieldCd = s.shieldCooldown;
+
+        if (s.rushActive > 0) s.rushActive = Math.max(0, s.rushActive - dt);
+        if (s.rushCooldown > 0) s.rushCooldown = Math.max(0, s.rushCooldown - dt);
+        if (s.shieldActive > 0) {
+          s.shieldActive = Math.max(0, s.shieldActive - dt);
+          if (s.shieldActive === 0) shieldSphere.visible = false;
+        }
+        if (s.shieldCooldown > 0) s.shieldCooldown = Math.max(0, s.shieldCooldown - dt);
+
+        if (prevRushCd > 0 && s.rushCooldown === 0) {
+          AudioFX.ready();
+          btnRush.classList.remove("just-ready");
+          void btnRush.offsetWidth;
+          btnRush.classList.add("just-ready");
+        }
+        if (prevShieldCd > 0 && s.shieldCooldown === 0) {
+          AudioFX.ready();
+          btnShield.classList.remove("just-ready");
+          void btnShield.offsetWidth;
+          btnShield.classList.add("just-ready");
+        }
+
+        if (s.rushActive > 0) {
+          btnRush.className = "skill-btn active-skill";
+          cdRushEl.style.height = `${(s.rushActive / s.rushDur) * 100}%`;
+          subRushEl.textContent = `가속 ${s.rushActive.toFixed(1)}s`;
+        } else if (s.rushCooldown > 0) {
+          btnRush.className = "skill-btn on-cooldown";
+          cdRushEl.style.height = `${((s.rushMaxCd - s.rushCooldown) / s.rushMaxCd) * 100}%`;
+          subRushEl.textContent = `${s.rushCooldown.toFixed(1)}s`;
+        } else {
+          btnRush.className = "skill-btn ready";
+          cdRushEl.style.height = "100%";
+          subRushEl.textContent = "준비";
+        }
+
+        if (s.shieldActive > 0) {
+          btnShield.className = "skill-btn active-skill";
+          cdShieldEl.style.height = `${(s.shieldActive / s.shieldDur) * 100}%`;
+          subShieldEl.textContent = `무적 ${s.shieldActive.toFixed(1)}s`;
+        } else if (s.shieldCooldown > 0) {
+          btnShield.className = "skill-btn on-cooldown";
+          cdShieldEl.style.height = `${((s.shieldMaxCd - s.shieldCooldown) / s.shieldMaxCd) * 100}%`;
+          subShieldEl.textContent = `${s.shieldCooldown.toFixed(1)}s`;
+        } else {
+          btnShield.className = "skill-btn ready";
+          cdShieldEl.style.height = "100%";
+          subShieldEl.textContent = "준비";
+        }
+      }
+
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        if (window.RailBGM) window.RailBGM.update(state.mode, state.brakeEvent.active);
+
+        const trainSpeed = state.mode === "boarding_gameover" || state.mode === "gameover" ? 0 : 28;
+        tunnelStreaks.forEach(s => {
+          s.position.z += trainSpeed * dt;
+          if (s.position.z > 14) s.position.z = -14;
+        });
+        straps.forEach(st => {
+          st.group.rotation.z = Math.sin(now * 0.0035 + st.phase) * 0.07;
+          st.group.rotation.x = Math.cos(now * 0.0025 + st.phase) * 0.04;
+        });
+
+        seatBeacon.rotation.y += dt * 1.8;
+        const pulseScale = 1 + Math.sin(now * 0.008) * 0.14;
+        seatRing.scale.set(pulseScale, pulseScale, 1);
+
+        if (state.mode === "playing") {
+          updateSkillsUI(dt);
+
+          state.timeLeft -= dt;
+          const timerEl = document.getElementById("timer-val");
+          timerEl.textContent = `${Math.max(0, state.timeLeft).toFixed(1)}s`;
+          if (state.timeLeft <= 2.5) timerEl.classList.add("danger");
+          else timerEl.classList.remove("danger");
+
+          if (state.timeLeft <= 0) {
+            triggerBoardingGameOver();
+          }
+
+          if (
+            state.stationIndex >= 1 &&
+            !state.brakeEvent.triggeredThisRound &&
+            state.timeLeft < 4.4
+          ) {
+            state.brakeEvent.triggeredThisRound = true;
+            state.brakeEvent.active = true;
+            state.brakeEvent.timer = 1.4;
+            if (navigator.vibrate) navigator.vibrate([180, 60, 120, 60, 80]);
+            AudioFX.brakeAlert();
+            showBanner("급정거합니다. 손잡이를 잡으세요", 1600);
+          }
+
+          if (state.brakeEvent.active) {
+            state.brakeEvent.timer -= dt;
+            if (state.brakeEvent.timer <= 0) state.brakeEvent.active = false;
+          }
+
+          let ix = 0;
+          let iz = 0;
+          if (keys["KeyW"] || keys["ArrowUp"]) iz -= 1;
+          if (keys["KeyS"] || keys["ArrowDown"]) iz += 1;
+          if (keys["KeyA"] || keys["ArrowLeft"]) ix -= 1;
+          if (keys["KeyD"] || keys["ArrowRight"]) ix += 1;
+
+          if (joy.active) {
+            ix += joy.dx;
+            iz += joy.dy;
+          }
+
+          const mag = Math.hypot(ix, iz);
+          if (mag > 1) {
+            ix /= mag;
+            iz /= mag;
+          }
+
+          const baseSpeed = 5.4;
+          const speedMult = state.skills.rushActive > 0 ? 2.05 : 1.0;
+
+          if (state.player.knockbackTimer > 0) {
+            state.player.knockbackTimer -= dt;
+            state.player.vx *= 0.9;
+            state.player.vz *= 0.9;
+          } else {
+            state.player.vx = ix * baseSpeed * speedMult;
+            state.player.vz = iz * baseSpeed * speedMult;
+          }
+
+          if (state.brakeEvent.active && state.skills.shieldActive <= 0) {
+            state.player.z -= 3.0 * dt;
+          }
+
+          state.player.x += state.player.vx * dt;
+          state.player.z += state.player.vz * dt;
+
+          const aisleLimitX = CAR_HALF_W - 1.02;
+          state.player.x = Math.max(-aisleLimitX, Math.min(aisleLimitX, state.player.x));
+          state.player.z = Math.max(-CAR_HALF_L + 0.8, Math.min(CAR_HALF_L - 0.8, state.player.z));
+
+          polePositions.forEach(pz => {
+            const dx = state.player.x;
+            const dz = state.player.z - pz;
+            const dist = Math.hypot(dx, dz);
+            const minR = 0.44;
+            if (dist < minR && dist > 0.001) {
+              state.player.x = (dx / dist) * minR;
+              state.player.z = pz + (dz / dist) * minR;
+            }
+          });
+
+          const moveSpeed = Math.hypot(state.player.vx, state.player.vz);
+          if (moveSpeed > 0.25) {
+            const targetAngle = Math.atan2(state.player.vx, state.player.vz);
+            state.player.rotY = targetAngle;
+            state.player.walkPhase += dt * moveSpeed * 2.4;
+            const swing = Math.sin(state.player.walkPhase) * 0.75;
+            playerRig.leftLeg.rotation.x = swing;
+            playerRig.rightLeg.rotation.x = -swing;
+            playerRig.leftArm.rotation.x = -swing * 0.85;
+            playerRig.rightArm.rotation.x = swing * 0.85;
+          } else {
+            playerRig.leftLeg.rotation.x *= 0.8;
+            playerRig.rightLeg.rotation.x *= 0.8;
+            playerRig.leftArm.rotation.x *= 0.8;
+            playerRig.rightArm.rotation.x *= 0.8;
+          }
+
+          playerRig.root.position.set(state.player.x, 0, state.player.z);
+          playerRig.root.rotation.y = state.player.rotY;
+          if (shieldSphere.visible) shieldSphere.rotation.y += dt * 3.0;
+
+          powerups.forEach(p => {
+            if (p.collected) return;
+            p.phase += dt * 3.5;
+            p.mesh.rotation.y += dt * 2.4;
+            p.mesh.position.y = 0.95 + Math.sin(p.phase) * 0.14;
+
+            const dist = Math.hypot(state.player.x - p.mesh.position.x, state.player.z - p.mesh.position.z);
+            if (dist < 0.85) {
+              p.collected = true;
+              p.mesh.visible = false;
+              if (p.type === "rush") {
+                state.skills.rushCooldown = 0;
+                state.skills.rushActive = state.skills.rushDur;
+                AudioFX.rush();
+                showBanner("카페인 충전. 달려요", 1200);
+              } else {
+                state.skills.shieldCooldown = 0;
+                state.skills.shieldActive = state.skills.shieldDur;
+                shieldSphere.visible = true;
+                AudioFX.shield();
+                showBanner("노이즈 캔슬링. 3초 무적", 1200);
+              }
+            }
+          });
+
+          villains.forEach(v => {
+            if (v.speakCooldown > 0) v.speakCooldown -= dt;
+
+            if (v.launchedTimer > 0) {
+              v.launchedTimer -= dt;
+              v.rig.root.position.y += v.launchVy * dt;
+              v.launchVy -= 18 * dt;
+              if (v.rig.root.position.y < 0) v.rig.root.position.y = 0;
+              v.rig.root.rotation.x += dt * 9;
+              v.rig.root.rotation.z += dt * 7;
+              return;
+            } else {
+              v.rig.root.rotation.x = 0;
+              v.rig.root.rotation.z = 0;
+              v.rig.root.position.y = 0;
+            }
+
+            v.aiTimer -= dt;
+
+            if (v.type === "backpack") {
+              if (v.aiTimer <= 0) {
+                v.aiTimer = 1.4 + Math.random() * 1.4;
+                v.targetRotY += (Math.random() > 0.5 ? 1 : -1) * (Math.PI * 0.65);
+              }
+              v.rotY += (v.targetRotY - v.rotY) * Math.min(1, dt * 5);
+            } else if (v.type === "drunk") {
+              if (v.aiTimer <= 0) {
+                v.aiTimer = 0.45 + Math.random() * 0.95;
+                const action = Math.random();
+                if (action < 0.25) {
+                  v.vx = 0;
+                  v.vz = 0;
+                } else {
+                  const angle = Math.random() * Math.PI * 2;
+                  const burstSpeed = 1.6 + Math.random() * 2.5;
+                  v.vx = Math.cos(angle) * burstSpeed;
+                  v.vz = Math.sin(angle) * burstSpeed;
+                  v.rotY = Math.atan2(v.vx, v.vz);
+                }
+              }
+              v.x += v.vx * dt;
+              v.z += v.vz * dt;
+              v.rig.hip.rotation.z = Math.sin(now * 0.009 + v.walkPhase) * 0.24;
+              if (v.rig.extra.dizzyRing) v.rig.extra.dizzyRing.rotation.z += dt * 5;
+            } else if (v.type === "danso") {
+              if (v.aiTimer <= 0) {
+                v.aiTimer = 1.0 + Math.random() * 1.1;
+                const dir = Math.random() > 0.35 ? 1 : -1;
+                v.vx = dir * (1.8 + Math.random() * 1.2);
+                v.vz = (Math.random() - 0.5) * 1.4;
+                v.rotY = Math.atan2(v.vx, v.vz);
+              }
+              v.x += v.vx * dt;
+              v.z += v.vz * dt;
+              v.rig.rightArm.rotation.x = -1.1 + Math.sin(now * 0.012 + v.walkPhase) * 0.55;
+            } else if (v.type === "phone") {
+              if (v.aiTimer <= 0) {
+                v.aiTimer = 1.2 + Math.random() * 1.6;
+                if (Math.random() < 0.5) {
+                  v.vx = 0;
+                  v.vz = 0;
+                } else {
+                  v.vx = (Math.random() - 0.5) * 1.1;
+                  v.vz = (Math.random() > 0.5 ? 1 : -1) * 0.9;
+                  v.rotY = Math.atan2(v.vx, v.vz);
+                }
+              }
+              v.x += v.vx * dt;
+              v.z += v.vz * dt;
+            }
+
+            if (state.brakeEvent.active) {
+              v.z -= 1.6 * dt;
+            }
+
+            if (v.x < -aisleLimitX) { v.x = -aisleLimitX; v.vx *= -1; }
+            if (v.x > aisleLimitX) { v.x = aisleLimitX; v.vx *= -1; }
+            if (v.z < -CAR_HALF_L + 1.2) { v.z = -CAR_HALF_L + 1.2; v.vz *= -1; }
+            if (v.z > CAR_HALF_L - 1.2) { v.z = CAR_HALF_L - 1.2; v.vz *= -1; }
+
+            const vSpd = Math.hypot(v.vx, v.vz);
+            if (vSpd > 0.2) {
+              v.walkPhase += dt * vSpd * 2.5;
+              const s = Math.sin(v.walkPhase) * 0.55;
+              v.rig.leftLeg.rotation.x = s;
+              v.rig.rightLeg.rotation.x = -s;
+            } else {
+              v.rig.leftLeg.rotation.x *= 0.8;
+              v.rig.rightLeg.rotation.x *= 0.8;
+            }
+
+            v.rig.root.position.set(v.x, 0, v.z);
+            v.rig.root.rotation.y = v.rotY;
+
+            const hitRadius = v.type === "backpack" ? 0.82 : 0.66;
+            const dx = state.player.x - v.x;
+            const dz = state.player.z - v.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist < hitRadius && dist > 0.001) {
+              const nx = dx / dist;
+              const nz = dz / dist;
+
+              if (v.speakCooldown <= 0) {
+                v.speakCooldown = 1.4;
+                const pool = LINES[v.type];
+                const line = pool[Math.floor(Math.random() * pool.length)];
+                const bubblePos = new THREE.Vector3(v.x, 2.05, v.z);
+                spawnSpeechBubble(bubblePos, line, v.type);
+              }
+
+              if (state.skills.shieldActive > 0) {
+                v.launchedTimer = 0.9;
+                v.launchVy = 7.5;
+                AudioFX.bump();
+              } else {
+                state.player.x = v.x + nx * (hitRadius + 0.06);
+                state.player.z = v.z + nz * (hitRadius + 0.06);
+                const knockPower = v.type === "backpack" ? 8.2 : v.type === "danso" ? 7.4 : 6.0;
+                state.player.vx = nx * knockPower;
+                state.player.vz = nz * knockPower;
+                state.player.knockbackTimer = 0.24;
+
+                if (v.type === "danso") AudioFX.dansoWhack();
+                else AudioFX.bump();
+              }
+            }
+          });
+
+          const distToSeat = Math.hypot(
+            state.player.x - state.targetSeat.approachX,
+            state.player.z - state.targetSeat.z
+          );
+          if (distToSeat < 0.78) {
+            state.mode = "sitting_win";
+            state.cutsceneTimer = 0;
+            state.seatedCount += 1;
+            shieldSphere.visible = false;
+            AudioFX.chimeWin();
+
+            const banner = document.getElementById("cutscene-banner");
+            const tag = document.getElementById("cutscene-tag");
+            const title = document.getElementById("cutscene-title");
+            tag.textContent = "착석 성공!";
+            tag.className = "cutscene-tag win";
+            title.textContent = `${STATIONS[state.stationIndex % STATIONS.length]} 앉았다`;
+            banner.classList.add("show");
+          }
+
+          const targetFov = state.skills.rushActive > 0 ? 74 : 62;
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+
+          const shakeX = state.brakeEvent.active ? (Math.random() - 0.5) * 0.14 : 0;
+          const desiredCamX = state.player.x * 0.55 + shakeX;
+          const desiredCamY = 3.45;
+          const desiredCamZ = Math.min(CAR_HALF_L - 0.6, state.player.z + 4.9);
+
+          camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 8);
+          camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 8);
+          camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 8);
+          camera.lookAt(state.player.x * 0.4, 1.15, state.player.z - 2.6);
+
+        } else if (state.mode === "sitting_win") {
+          state.cutsceneTimer += dt;
+          const t = Math.min(1, state.cutsceneTimer / 0.55);
+
+          const sitX = state.targetSeat.approachX + (state.targetSeat.x - state.targetSeat.approachX) * t;
+          const sitZ = state.targetSeat.z;
+          const faceAisleRot = state.targetSeat.side === 1 ? -Math.PI / 2 : Math.PI / 2;
+
+          playerRig.root.position.set(sitX, 0, sitZ);
+          playerRig.root.rotation.y = faceAisleRot;
+
+          playerRig.hip.position.y = 0.86 - t * 0.34;
+          playerRig.leftLeg.rotation.x = -t * (Math.PI / 2);
+          playerRig.rightLeg.rotation.x = -t * (Math.PI / 2);
+
+          if (state.cutsceneTimer > 0.55) {
+            const pump = Math.sin((state.cutsceneTimer - 0.55) * 9) * 0.25;
+            playerRig.leftArm.rotation.x = -2.4 + pump;
+            playerRig.rightArm.rotation.x = -2.4 - pump;
+          }
+
+          const heroCamX = state.targetSeat.side === 1 ? -0.4 : 0.4;
+          const heroCamZ = state.targetSeat.z + 2.6;
+          camera.position.x += (heroCamX - camera.position.x) * Math.min(1, dt * 5);
+          camera.position.y += (1.95 - camera.position.y) * Math.min(1, dt * 5);
+          camera.position.z += (heroCamZ - camera.position.z) * Math.min(1, dt * 5);
+          camera.lookAt(sitX, 1.05, sitZ);
+
+          if (state.cutsceneTimer >= 1.85) {
+            state.stationIndex += 1;
+            startStage(false);
+          }
+
+        } else if (state.mode === "boarding_gameover") {
+          state.cutsceneTimer += dt;
+
+          doorPanels.forEach(d => {
+            d.mesh.position.z += (d.openZ - d.mesh.position.z) * Math.min(1, dt * 5);
+          });
+
+          boardingCrowd.forEach(b => {
+            b.phase += dt * 11;
+            const swing = Math.sin(b.phase) * 0.65;
+            b.rig.leftLeg.rotation.x = swing;
+            b.rig.rightLeg.rotation.x = -swing;
+
+            const goalX = b.x > CAR_HALF_W - 0.3 ? CAR_HALF_W - 0.8 : b.targetX;
+            const goalZ = b.x > CAR_HALF_W - 0.3 ? b.doorZ : b.targetZ;
+
+            const dx = goalX - b.x;
+            const dz = goalZ - b.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.12) {
+              const spd = 4.2;
+              b.x += (dx / dist) * spd * dt;
+              b.z += (dz / dist) * spd * dt;
+              b.rig.root.rotation.y = Math.atan2(dx, dz);
+            } else {
+              b.rig.leftLeg.rotation.x = 0;
+              b.rig.rightLeg.rotation.x = 0;
+            }
+            b.rig.root.position.set(b.x, 0, b.z);
+
+            if (!b.spoke && b.x < CAR_HALF_W - 0.2 && Math.random() < 0.04) {
+              b.spoke = true;
+              const line = LINES.boarding[Math.floor(Math.random() * LINES.boarding.length)];
+              spawnSpeechBubble(new THREE.Vector3(b.x, 1.95, b.z), line, "crowd");
+            }
+          });
+
+          camera.position.x += (-1.75 - camera.position.x) * Math.min(1, dt * 4);
+          camera.position.y += (3.55 - camera.position.y) * Math.min(1, dt * 4);
+          camera.position.z += (6.8 - camera.position.z) * Math.min(1, dt * 4);
+          camera.lookAt(0.55, 1.05, -0.8);
+
+          if (state.cutsceneTimer >= 2.7) {
+            showFinalGameOverModal();
+          }
+        }
+
+        for (let i = speechBubbles.length - 1; i >= 0; i--) {
+          const b = speechBubbles[i];
+          b.life -= dt;
+          b.pos.y += dt * 0.35;
+          if (b.life <= 0) {
+            if (b.el.parentNode) b.el.parentNode.removeChild(b.el);
+            speechBubbles.splice(i, 1);
+            continue;
+          }
+          const proj = b.pos.clone().project(camera);
+          if (proj.z >= 1.0 || proj.z < -1.0) {
+            b.el.style.display = "none";
+            continue;
+          }
+          const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+          const clampedX = Math.max(70, Math.min(window.innerWidth - 70, sx));
+          const clampedY = Math.max(50, Math.min(window.innerHeight - 40, sy));
+          b.el.style.display = "block";
+          b.el.style.left = `${clampedX}px`;
+          b.el.style.top = `${clampedY}px`;
+          b.el.style.opacity = b.life < 0.35 ? (b.life / 0.35).toFixed(2) : "1";
+        }
+
+        // 급정거: 객차가 앞뒤로 쏠리고 기우뚱하다가 잦아든다
+        const br = state.brakeEvent;
+        const k = br.active && state.mode === "playing" ? Math.pow(Math.max(0, br.timer) / 1.4, 1.3) : 0;
+        const pos0 = camera.position.clone(), rot0 = camera.quaternion.clone();
+        if (k > 0) {
+          camera.position.x += (Math.random() - 0.5) * 0.24 * k;
+          camera.position.y += (Math.random() - 0.5) * 0.18 * k;
+          camera.position.z -= Math.sin((1.4 - br.timer) * 9) * 0.5 * k;
+          camera.rotateZ(Math.sin(now * 0.034) * 0.065 * k);
+          straps.forEach(st => { st.group.rotation.x = 0.7 * k; });
+        }
+        renderer.render(scene, camera);
+        camera.position.copy(pos0);
+        camera.quaternion.copy(rot0);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      setupSeatsForStage();
+      setupEntitiesForStage();
+      playerRig.root.position.set(0, 0, 11.2);
+      playerRig.root.rotation.y = Math.PI;
+      camera.position.set(0, 3.45, 13.0);
+      camera.lookAt(0, 1.15, 6.0);
+
+      requestAnimationFrame(animate);
+    }
+  </script>
+<script>
+document.getElementById("share-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("share-btn");
+  const text = "1호선 좌석 쟁탈전 기록\n" +
+    document.getElementById("final-rank").textContent + "\n" +
+    document.getElementById("report-stats").innerText.trim();
+  const data = { title: "1호선 좌석 쟁탈전", text };
+  if (location.protocol.startsWith("http")) data.url = location.href;
+  if (navigator.share) {
+    try { await navigator.share(data); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const t = document.createElement("textarea");
+  t.value = data.url ? text + "\n" + data.url : text;
+  document.body.appendChild(t);
+  t.style.userSelect = "text";
+  t.select();
+  const ok = document.execCommand("copy");
+  t.remove();
+  btn.textContent = ok ? "대신 복사했어요" : "공유할 수 없어요";
+  setTimeout(() => btn.textContent = "공유하기", 2000);
+});
+</script>
+<button id="bgm-btn" type="button" style="position:fixed;right:12px;top:108px;z-index:14;padding:7px 10px;background:#0b0b0b;color:#fff;border:1px solid #8b8f93;border-radius:4px;font-size:12px">배경음 끄기</button>
+<script>
+// 지하철 덜컹 배경음 (음원 파일 없이 직접 합성)
+window.RailBGM = (() => {
+  let ac, master, noise, next = 0, muted = false;
+  function init() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (ac) { ac.resume(); return; }
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0;
+    const comp = ac.createDynamicsCompressor();   // 크게 키워도 덜 찢어지게
+    master.connect(comp).connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noise; src.loop = true;           // 바닥에 깔리는 주행음
+    lp.type = "lowpass"; lp.frequency.value = 220; g.gain.value = 0.22;
+    src.connect(lp).connect(g).connect(master);
+    src.start();
+  }
+  function hit(t, type, freq, vol, dur) {
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noise; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(master);
+    src.start(t, Math.random()); src.stop(t + dur);
+  }
+  function thump(t, vol) {   // 덜컹의 묵직한 부분
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(170, t);
+    o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(master);
+    o.start(t); o.stop(t + 0.16);
+  }
+  function update(mode, braking) {
+    if (!ac) return;
+    const on = !muted && (mode === "playing" || mode === "sitting_win");
+    master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.25);
+    if (!on || ac.currentTime < next) return;
+    const t = ac.currentTime + 0.03;
+    [0, 0.13, 0.46, 0.59].forEach((o, i) => {       // 덜컹덜컹, 덜컹덜컹
+      hit(t + o, "lowpass", 750, i % 2 ? 1.8 : 2.6, 0.14);
+      thump(t + o, i % 2 ? 0.55 : 0.8);
+      hit(t + o, "bandpass", 1700, 0.7, 0.05);
+    });
+    next = t + (braking ? 1.8 : 1.15);
+  }
+  const btn = document.getElementById("bgm-btn");
+  btn.addEventListener("click", () => {
+    init();
+    muted = !muted;
+    btn.textContent = muted ? "배경음 켜기" : "배경음 끄기";
+    btn.blur();
+  });
+  ["start-btn", "restart-btn"].forEach(id => document.getElementById(id).addEventListener("click", init));
+  document.addEventListener("visibilitychange", () => {
+    if (ac) document.hidden ? ac.suspend() : ac.resume();
+  });
+  return { update };
+})();
+</script>
+</body>
+</html>
